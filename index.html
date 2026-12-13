@@ -29,7 +29,6 @@
             flex-direction: column;
         }
 
-        /* Шапка и вкладки категорий */
         .header {
             display: flex;
             justify-content: space-between;
@@ -82,7 +81,6 @@
             white-space: nowrap;
         }
 
-        /* Панель поиска (появляется во вкладке Поиск) */
         .search-bar {
             display: none;
             padding: 8px 48px 0;
@@ -102,7 +100,6 @@
         }
         #search-input:focus { border-color: var(--accent); }
 
-        /* Сетка радиостанций 5x3 */
         .station-grid {
             display: grid;
             grid-template-columns: repeat(5, 1fr);
@@ -196,7 +193,6 @@
             color: var(--playing);
         }
 
-        /* Нижний плеер */
         .now-playing {
             padding: 18px 48px;
             background: #10121a;
@@ -295,7 +291,6 @@
             align-self: center;
         }
 
-        /* Скринсейвер от выгорания экрана */
         #screensaver {
             position: fixed;
             inset: 0;
@@ -360,3 +355,24 @@
                 <span id="vol-text">100%</span>
             </div>
             <div class="hints">
+                <kbd>OK</kbd> Играть &nbsp; <kbd>0</kbd> В избранное &nbsp; <kbd>CH+/-</kbd> Страницы
+            </div>
+        </div>
+    </div>
+
+    <!-- Скринсейвер -->
+    <div id="screensaver">
+        <div id="ss-floater">
+            <img id="ss-logo" alt="">
+            <div>
+                <div id="ss-name">All Radio</div>
+                <div id="ss-genre">Прямой эфир</div>
+                <div id="ss-time">00:00</div>
+            </div>
+        </div>
+    </div>
+
+    <audio id="player" preload="none"></audio>
+    <script src="app.js"></script>
+</body>
+</html>
