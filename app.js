@@ -31,12 +31,13 @@ function fetchFromAPI(path) {
             }
             
             var fullUrl = API_SERVERS[serverIndex] + path;
-            
-            // Сначала пробуем ваш Cloudflare Worker, затем публичные прокси
+            var encodedUrl = encodeURIComponent(fullUrl);
+
+            // Цепочка из бесплатных прокси
             var proxyUrls = [
-                'https://radio-proxy.vadik343.workers.dev/?url=' + encodeURIComponent(fullUrl),
-                'https://api.allorigins.win/raw?url=' + encodeURIComponent(fullUrl),
-                'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(fullUrl)
+                'https://api.cors.lol/?url=' + encodedUrl,
+                'https://corsproxy.dev/?' + encodedUrl,
+                'https://api.allorigins.win/raw?url=' + encodedUrl
             ];
             
             var proxyIndex = 0;
