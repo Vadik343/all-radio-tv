@@ -33,11 +33,10 @@ function fetchFromAPI(path) {
             var fullUrl = API_SERVERS[serverIndex] + path;
             var encodedUrl = encodeURIComponent(fullUrl);
 
-            // Цепочка прокси: сначала ваш, потом публичные (для обхода блокировок РФ)
+            // Цепочка рабочих публичных прокси для обхода блокировок
             var proxyUrls = [
                 'https://api.allorigins.win/raw?url=' + encodedUrl,
-                'https://api.codetabs.com/v1/proxy?quest=' + encodedUrl,
-                'https://corsproxy.io/?' + encodedUrl
+                'https://api.codetabs.com/v1/proxy?quest=' + encodedUrl
             ];
             
             var proxyIndex = 0;
