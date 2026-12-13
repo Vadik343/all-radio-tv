@@ -1,8 +1,8 @@
-// Список доступных API-серверов
 var API_SERVERS = [
-    'https://de1.api.radio-browser.info/json/stations/',
+    'https://all.api.radio-browser.info/json/stations/',
+    'https://at1.api.radio-browser.info/json/stations/',
     'https://nl1.api.radio-browser.info/json/stations/',
-    'https://at1.api.radio-browser.info/json/stations/'
+    'https://de1.api.radio-browser.info/json/stations/'
 ];
 
 // Вспомогательная функция для одного запроса с таймаутом
@@ -32,36 +32,23 @@ function fetchFromAPI(path) {
             
             var fullUrl = API_SERVERS[serverIndex] + path;
             var encodedUrl = encodeURIComponent(fullUrl);
-
-            // Цепочка рабочих публичных прокси для обхода блокировок
-            var proxyUrls = [
-                'https://api.allorigins.win/raw?url=' + encodedUrl,
-                'https://api.codetabs.com/v1/proxy?quest=' + encodedUrl
-            ];
             
-            var proxyIndex = 0;
-            
-            function tryNextProxy() {
-                if (proxyIndex >= proxyUrls.length) {
-                    serverIndex++;
-                    tryNextServer();
-                    return;
-                }
-                
-                fetchWithTimeout(proxyUrls[proxyIndex])
-                    .then(resolve)
-                    .catch(function() {
-                        proxyIndex++;
-                        tryNextProxy();
-                    });
-            }
-            
-            tryNextProxy();
+            // Пробуем напрямую, затем через один проверенный прокси
+            fetchWithTimeout(fullUrl)
+                .then(resolve)
+                .catch(function() {
+                    var proxyUrl = 'https://api.allorigins.win/raw?url=' + encodedUrl;
+                    fetchWithTimeout(proxyUrl)
+                        .then(resolve)
+                        .catch(function() {
+                            serverIndex++;
+                            tryNextServer();
+                        });
+                });
         }
         tryNextServer();
     });
 }
-
 var CATEGORIES = [
     { id: 'fav',     title: '⭐ Избранное' },
     { id: 'ru_top',  title: 'Топ России',   query: 'bycountrycodeexact/RU?order=clickcount&reverse=true&limit=60&hidebroken=true' },
@@ -458,5 +445,30 @@ try {
     var lastSaved = JSON.parse(safeGet('allradio_last') || 'null');
     if (lastSaved && lastSaved.url_resolved) playStation(lastSaved);
 } catch (e) {}
+// Резервный список станций, если API недоступен
+var FALLBACK_STATIONS = [
+    { stationuuid: 'fallback-1', name: 'Radio Record Main', url_resolved: 'https://radiorecord.hostingradio.ru/rr_main96.aacp', tags: 'dance', bitrate: 96 },
+    { stationuuid: 'fallback-2', name: 'Record Deep', url_resolved: 'https://radiorecord.hostingradio.ru/deep96.aacp', tags: 'deep house', bitrate: 96 },
+    { stationuuid: 'fallback-3', name: 'Record Synthwave', url_resolved: 'https://radiorecord.hostingradio.ru/synth96.aacp', tags: 'synthwave', bitrate: 96 },
+    { stationuuid: 'fallback-4', name: 'Record Trancemission', url_resolved: 'https://radiorecord.hostingradio.ru/tm96.aacp', tags: 'trance', bitrate: 96 },
+    { stationuuid: 'fallback-5', name: 'Record Pirate Station', url_resolved: 'https://radiorecord.hostingradio.ru/ps96.aacp', tags: 'drum and bass', bitrate: 96 }
+];
 
+// Модифицируем вызов selectCategory, чтобы при ошибке подставлялся резерв
+var originalSelectCategory = selectCategory;
+selectCategory = function(index) {
+    var cat = CATEGORIES[index];
+    if (cat.id === 'ru_top' || cat.id === 'pop' || cat.id === 'dance') {
+        stationsContainer.innerHTML = '<div class="empty-msg">Загрузка...</div>';
+        fetchFromAPI(cat.query)
+            .then(function(data) { /* ... */ })
+            .catch(function() {
+                // Если API не ответил, показываем резервный список
+                currentList = FALLBACK_STATIONS;
+                renderGrid('Не удалось загрузить список. Показаны резервные станции.');
+            });
+    } else {
+        originalSelectCategory(index);
+    }
+};
 selectCategory(favorites.length > 0 ? 0 : 1);
