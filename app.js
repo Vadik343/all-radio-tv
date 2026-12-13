@@ -22,6 +22,7 @@ function fetchWithTimeout(url) {
 }
 
 // Основная функция с перебором серверов и обходом CORS
+// Основная функция с перебором серверов и обходом CORS
 function fetchFromAPI(path) {
     return new Promise(function(resolve, reject) {
         var serverIndex = 0;
@@ -34,17 +35,24 @@ function fetchFromAPI(path) {
             
             var fullUrl = API_SERVERS[serverIndex] + path;
             
-            // 1. Сначала пробуем прямой запрос
+            // 1. Пробуем прямой запрос
             fetchWithTimeout(fullUrl)
                 .then(resolve)
                 .catch(function() {
-                    // 2. Если не вышло (CORS или сеть), пробуем через публичный прокси
-                    var proxyUrl = 'https://corsproxy.io/?' + encodeURIComponent(fullUrl);
-                    fetchWithTimeout(proxyUrl)
+                    // 2. Прокси №1 (AllOrigins - очень надежный)
+                    var proxy1 = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(fullUrl);
+                    fetchWithTimeout(proxy1)
                         .then(resolve)
                         .catch(function() {
-                            serverIndex++;
-                            tryNextServer(); // Если и прокси не помог, берем следующий сервер
+                            // 3. Прокси №2 (CodeTabs - резервный)
+                            var proxy2 = 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(fullUrl);
+                            fetchWithTimeout(proxy2)
+                                .then(resolve)
+                                .catch(function() {
+                                    // Если все 3 варианта не сработали, берем следующий сервер
+                                    serverIndex++;
+                                    tryNextServer();
+                                });
                         });
                 });
         }
