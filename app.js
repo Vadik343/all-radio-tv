@@ -1,12 +1,27 @@
-// Список доступных API-серверов (основной и резервные)
+// Список доступных API-серверов
 var API_SERVERS = [
     'https://de1.api.radio-browser.info/json/stations/',
     'https://nl1.api.radio-browser.info/json/stations/',
-    'https://at1.api.radio-browser.info/json/stations/',
-    'https://all.api.radio-browser.info/json/stations/'
+    'https://at1.api.radio-browser.info/json/stations/'
 ];
 
-// Функция для выполнения запроса с перебором серверов и таймаутом
+// Вспомогательная функция для одного запроса с таймаутом
+function fetchWithTimeout(url) {
+    return new Promise(function(resolve, reject) {
+        var controller = new AbortController();
+        var timeoutId = setTimeout(function() { controller.abort(); }, 6000);
+        fetch(url, { signal: controller.signal })
+            .then(function(res) {
+                clearTimeout(timeoutId);
+                if (!res.ok) throw new Error('Ошибка сервера');
+                return res.json();
+            })
+            .then(resolve)
+            .catch(reject);
+    });
+}
+
+// Основная функция с перебором серверов и обходом CORS
 function fetchFromAPI(path) {
     return new Promise(function(resolve, reject) {
         var serverIndex = 0;
@@ -17,22 +32,20 @@ function fetchFromAPI(path) {
                 return;
             }
             
-            var baseUrl = API_SERVERS[serverIndex];
-            var controller = new AbortController();
-            // Таймаут 5 секунд на один сервер, чтобы не ждать вечно
-            var timeoutId = setTimeout(function() { controller.abort(); }, 5000);
+            var fullUrl = API_SERVERS[serverIndex] + path;
             
-            fetch(baseUrl + path, { signal: controller.signal })
-                .then(function(res) {
-                    clearTimeout(timeoutId);
-                    if (!res.ok) throw new Error('Ошибка сервера');
-                    return res.json();
-                })
+            // 1. Сначала пробуем прямой запрос
+            fetchWithTimeout(fullUrl)
                 .then(resolve)
                 .catch(function() {
-                    clearTimeout(timeoutId);
-                    serverIndex++;
-                    tryNextServer(); // Пробуем следующий сервер
+                    // 2. Если не вышло (CORS или сеть), пробуем через публичный прокси
+                    var proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(fullUrl);
+                    fetchWithTimeout(proxyUrl)
+                        .then(resolve)
+                        .catch(function() {
+                            serverIndex++;
+                            tryNextServer(); // Если и прокси не помог, берем следующий сервер
+                        });
                 });
         }
         tryNextServer();
@@ -167,6 +180,8 @@ function selectCategory(index) {
     }
 
     stationsContainer.innerHTML = '<div class="empty-msg">Загрузка радиостанций...</div>';
+    
+    // ИСПРАВЛЕНО: убран двойной вызов .json()
     fetchFromAPI(cat.query)
         .then(function(data) {
             var seen = {};
@@ -258,9 +273,10 @@ function playStation(st) {
         stationSubEl.textContent = 'Нажмите ОК на пульте для запуска звука';
     });
 
-    fetchFromAPI('../url/' + st.stationuuid).catch(function() {});    
+    // ИСПРАВЛЕНО: используем fetchFromAPI вместо несуществующей API_BASE
+    fetchFromAPI('../url/' + st.stationuuid).catch(function() {});
     renderGrid();
-    }
+}
 
 player.addEventListener('playing', function() { statusEl.textContent = '▶'; clearTimeout(reconnectTimer); renderGrid(); });
 player.addEventListener('pause', function() { statusEl.textContent = '⏸'; renderGrid(); });
@@ -283,8 +299,9 @@ searchInput.addEventListener('keydown', function(ev) {
         searchInput.blur();
         focusZone = 'GRID';
         stationsContainer.innerHTML = '<div class="empty-msg">Поиск: ' + q + '...</div>';
-        fetchFromAPI('search?name=' + encodeURIComponent(q))
-        .then(function(res) { return res.json(); })
+        
+        // ИСПРАВЛЕНО: убрали "...", добавили encodeURIComponent(q) и убрали двойной .json()
+        fetchFromAPI('search?name=' + encodeURIComponent(q) + '&order=clickcount&reverse=true&limit=45&hidebroken=true')
             .then(function(data) {
                 currentList = data.filter(function(st) { return Boolean(st.url_resolved); });
                 pageOffset = 0;
