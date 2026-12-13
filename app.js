@@ -35,21 +35,20 @@ function fetchFromAPI(path) {
             
             var fullUrl = API_SERVERS[serverIndex] + path;
             
-            // 1. Пробуем прямой запрос
+            // 1. Сначала пробуем напрямую
             fetchWithTimeout(fullUrl)
                 .then(resolve)
                 .catch(function() {
-                    // 2. Прокси №1 (AllOrigins - очень надежный)
+                    // 2. Резервный прокси №1: AllOrigins
                     var proxy1 = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(fullUrl);
                     fetchWithTimeout(proxy1)
                         .then(resolve)
                         .catch(function() {
-                            // 3. Прокси №2 (CodeTabs - резервный)
+                            // 3. Резервный прокси №2: CodeTabs
                             var proxy2 = 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(fullUrl);
                             fetchWithTimeout(proxy2)
                                 .then(resolve)
                                 .catch(function() {
-                                    // Если все 3 варианта не сработали, берем следующий сервер
                                     serverIndex++;
                                     tryNextServer();
                                 });
@@ -59,7 +58,6 @@ function fetchFromAPI(path) {
         tryNextServer();
     });
 }
-
 var CATEGORIES = [
     { id: 'fav',     title: '⭐ Избранное' },
     { id: 'ru_top',  title: 'Топ России',   query: 'bycountrycodeexact/RU?order=clickcount&reverse=true&limit=60&hidebroken=true' },
