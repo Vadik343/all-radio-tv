@@ -31,8 +31,8 @@ var ssName = document.getElementById('ss-name');
 var ssGenre = document.getElementById('ss-genre');
 var ssTime = document.getElementById('ss-time');
 
-var activeCatIndex = 1; // По умолчанию "Топ России"
-var focusZone = 'GRID'; // 'TABS' или 'GRID'
+var activeCatIndex = 1; 
+var focusZone = 'GRID'; 
 var tabFocusIndex = 1;
 var gridFocusIndex = 0;
 var pageOffset = 0;
@@ -44,12 +44,20 @@ var reconnectTimer = null;
 var idleTimer = null;
 var ssMoveTimer = null;
 
+// Безопасная работа с localStorage
+function safeGet(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+function safeSet(key, val) {
+    try { localStorage.setItem(key, val); } catch (e) {}
+}
+
 var favorites = [];
 try {
-    favorites = JSON.parse(localStorage.getItem('allradio_favs')) || [];
+    favorites = JSON.parse(safeGet('allradio_favs')) || [];
 } catch (e) { favorites = []; }
 
-var savedVolume = parseFloat(localStorage.getItem('allradio_vol'));
+var savedVolume = parseFloat(safeGet('allradio_vol'));
 var volume = !isNaN(savedVolume) ? Math.min(1, Math.max(0, savedVolume)) : 1.0;
 
 function applyVolume() {
@@ -57,7 +65,7 @@ function applyVolume() {
     var pct = Math.round(volume * 100);
     volFill.style.width = pct + '%';
     volText.textContent = pct + '%';
-    localStorage.setItem('allradio_vol', volume.toFixed(2));
+    safeSet('allradio_vol', volume.toFixed(2));
 }
 
 function isFavorite(uuid) {
@@ -75,14 +83,13 @@ function toggleFavorite(st) {
     } else {
         favorites.unshift(st);
     }
-    localStorage.setItem('allradio_favs', JSON.stringify(favorites));
+    safeSet('allradio_favs', JSON.stringify(favorites));
     if (CATEGORIES[activeCatIndex].id === 'fav') {
         currentList = favorites.slice();
     }
     renderGrid();
 }
 
-// Отрисовка вкладок категорий
 function renderTabs() {
     tabsContainer.innerHTML = '';
     CATEGORIES.forEach(function(cat, i) {
@@ -125,7 +132,6 @@ function selectCategory(index) {
     fetch(API_BASE + cat.query)
         .then(function(res) { return res.json(); })
         .then(function(data) {
-            // Фильтруем дубликаты и HTTP-потоки без HTTPS, если есть выбор
             var seen = {};
             currentList = data.filter(function(st) {
                 var key = st.name.trim().toLowerCase();
@@ -136,7 +142,7 @@ function selectCategory(index) {
             renderGrid();
         })
         .catch(function() {
-            stationsContainer.innerHTML = '<div class="empty-msg">Ошибка загрузки списка. Проверьте интернет на ТВ.</div>';
+            stationsContainer.innerHTML = '<div class="empty-msg">Ошибка загрузки. Проверьте интернет на ТВ.</div>';
         });
 }
 
@@ -146,7 +152,7 @@ function renderGrid(customEmptyText) {
 
     if (slice.length === 0) {
         var msg = customEmptyText || (CATEGORIES[activeCatIndex].id === 'fav'
-            ? 'Список избранного пуст. Нажмите клавишу «0» на любой станции, чтобы добавить её сюда.'
+            ? 'Список избранного пуст. Нажмите «0» на станции, чтобы добавить её сюда.'
             : 'Станции не найдены');
         stationsContainer.innerHTML = '<div class="empty-msg">' + msg + '</div>';
         return;
@@ -193,7 +199,7 @@ function playStation(st) {
     }
 
     playingStation = st;
-    localStorage.setItem('allradio_last', JSON.stringify(st));
+    safeSet('allradio_last', JSON.stringify(st));
 
     currentNameEl.textContent = st.name.trim();
     ssName.textContent = st.name.trim();
@@ -211,18 +217,17 @@ function playStation(st) {
 
     player.src = st.url_resolved;
     player.play().catch(function() {
-        statusEl.textContent = '▶';
+        statusEl.textContent = '⏸';
         stationSubEl.textContent = 'Нажмите ОК на пульте для запуска звука';
     });
 
-    // Сообщаем API о клике для поддержания рейтинга рабочих станций
     fetch(API_BASE.replace('/stations/', '/url/') + st.stationuuid).catch(function() {});
     renderGrid();
 }
 
 player.addEventListener('playing', function() { statusEl.textContent = '▶'; clearTimeout(reconnectTimer); renderGrid(); });
 player.addEventListener('pause', function() { statusEl.textContent = '⏸'; renderGrid(); });
-player.addEventListener('waiting', function() { statusEl.textContent = '⏳'; });
+player.addEventListener('waiting', function() { if (!player.paused) statusEl.textContent = '⏳'; });
 player.addEventListener('error', function() {
     if (!playingStation) return;
     statusEl.textContent = '🔄';
@@ -234,7 +239,6 @@ player.addEventListener('error', function() {
     }, 3500);
 });
 
-// Поиск по каталогу
 searchInput.addEventListener('keydown', function(ev) {
     if (ev.keyCode === 13) {
         var q = searchInput.value.trim();
@@ -248,137 +252,147 @@ searchInput.addEventListener('keydown', function(ev) {
                 currentList = data.filter(function(st) { return Boolean(st.url_resolved); });
                 pageOffset = 0;
                 gridFocusIndex = 0;
-              renderGrid('По запросу «' + q + '» ничего не найдено');
+                renderGrid('По запросу «' + q + '» ничего не найдено');
+            })
+            .catch(function() {
+                renderGrid('Ошибка при поиске');
+            });
+    }
 });
-}
-});
-// Навигация пультом ТВ
+
 function moveGrid(dir) {
-var btns = Array.prototype.slice.call(document.querySelectorAll('.station-btn'));
-if (btns.length === 0) { focusZone = 'TABS'; renderTabs(); return; }
-if (dir === 'UP' && gridFocusIndex < 5) {
-focusZone = 'TABS';
-renderTabs();
-renderGrid();
-return;
+    var btns = Array.prototype.slice.call(document.querySelectorAll('.station-btn'));
+    if (btns.length === 0) { focusZone = 'TABS'; renderTabs(); return; }
+    if (dir === 'UP' && gridFocusIndex < 5) {
+        focusZone = 'TABS';
+        renderTabs();
+        renderGrid();
+        return;
+    }
+    var next = gridFocusIndex;
+    if (dir === 'RIGHT') {
+        if (gridFocusIndex < btns.length - 1) next = gridFocusIndex + 1;
+        else if (pageOffset + PAGE_SIZE < currentList.length) {
+            pageOffset += PAGE_SIZE; gridFocusIndex = 0; renderGrid(); return;
+        }
+    } else if (dir === 'LEFT') {
+        if (gridFocusIndex > 0) next = gridFocusIndex - 1;
+        else if (pageOffset > 0) {
+            pageOffset -= PAGE_SIZE; gridFocusIndex = PAGE_SIZE - 1; renderGrid(); return;
+        }
+    } else if (dir === 'DOWN') {
+        if (gridFocusIndex + 5 < btns.length) next = gridFocusIndex + 5;
+        else if (pageOffset + PAGE_SIZE < currentList.length) {
+            pageOffset += PAGE_SIZE; gridFocusIndex = Math.min(gridFocusIndex % 5, currentList.length - pageOffset - 1); renderGrid(); return;
+        }
+    } else if (dir === 'UP') {
+        if (gridFocusIndex - 5 >= 0) next = gridFocusIndex - 5;
+    }
+    gridFocusIndex = next;
+    renderGrid();
 }
-var next = gridFocusIndex;
-if (dir === 'RIGHT') {
-if (gridFocusIndex < btns.length - 1) next = gridFocusIndex + 1;
-else if (pageOffset + PAGE_SIZE < currentList.length) {
-pageOffset += PAGE_SIZE; gridFocusIndex = 0; renderGrid(); return;
-}
-} else if (dir === 'LEFT') {
-if (gridFocusIndex > 0) next = gridFocusIndex - 1;
-else if (pageOffset > 0) {
-pageOffset -= PAGE_SIZE; gridFocusIndex = PAGE_SIZE - 1; renderGrid(); return;
-}
-} else if (dir === 'DOWN') {
-if (gridFocusIndex + 5 < btns.length) next = gridFocusIndex + 5;
-else if (pageOffset + PAGE_SIZE < currentList.length) {
-pageOffset += PAGE_SIZE; gridFocusIndex = Math.min(gridFocusIndex % 5, currentList.length - pageOffset - 1); renderGrid(); return;
-}
-} else if (dir === 'UP') {
-if (gridFocusIndex - 5 >= 0) next = gridFocusIndex - 5;
-}
-gridFocusIndex = next;
-renderGrid();
-}
+
 function resetIdleTimer() {
-if (screensaver.classList.contains('active')) {
-screensaver.classList.remove('active');
-clearInterval(ssMoveTimer);
+    if (screensaver.classList.contains('active')) {
+        screensaver.classList.remove('active');
+        clearInterval(ssMoveTimer);
+    }
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(function() {
+        if (player.paused) return;
+        screensaver.classList.add('active');
+        moveScreensaver();
+        ssMoveTimer = setInterval(moveScreensaver, 9000);
+    }, 45000);
 }
-clearTimeout(idleTimer);
-idleTimer = setTimeout(function() {
-if (player.paused) return;
-screensaver.classList.add('active');
-moveScreensaver();
-ssMoveTimer = setInterval(moveScreensaver, 9000);
-}, 45000);
-}
+
 function moveScreensaver() {
-var x = Math.floor(Math.random() * Math.max(100, window.innerWidth - 820));
-var y = Math.floor(Math.random() * Math.max(100, window.innerHeight - 220));
-ssFloater.style.transform = 'translate(' + x + 'px, ' + y + 'px)';
+    var x = Math.floor(Math.random() * Math.max(100, window.innerWidth - 820));
+    var y = Math.floor(Math.random() * Math.max(100, window.innerHeight - 220));
+    ssFloater.style.transform = 'translate(' + x + 'px, ' + y + 'px)';
 }
+
 function updateClock() {
-var now = new Date();
-var str = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-document.getElementById('clock').textContent = str;
-ssTime.textContent = str;
+    var now = new Date();
+    var str = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    document.getElementById('clock').textContent = str;
+    ssTime.textContent = str;
 }
+
 document.addEventListener('keydown', function(ev) {
-if (document.activeElement === searchInput) return;
-var wasSS = screensaver.classList.contains('active');
-resetIdleTimer();
-if (wasSS) { ev.preventDefault(); return; }
-var slice = currentList.slice(pageOffset, pageOffset + PAGE_SIZE);
-switch (ev.keyCode) {
-case 37: // Left
-if (focusZone === 'TABS') {
-tabFocusIndex = (tabFocusIndex - 1 + CATEGORIES.length) % CATEGORIES.length;
-renderTabs();
-} else { moveGrid('LEFT'); }
-ev.preventDefault(); break;
-case 39: // Right
-if (focusZone === 'TABS') {
-tabFocusIndex = (tabFocusIndex + 1) % CATEGORIES.length;
-renderTabs();
-} else { moveGrid('RIGHT'); }
-ev.preventDefault(); break;
-case 38: // Up
-if (focusZone === 'GRID') moveGrid('UP');
-ev.preventDefault(); break;
-case 40: // Down
-if (focusZone === 'TABS') {
-if (slice.length > 0) { focusZone = 'GRID'; gridFocusIndex = 0; renderTabs(); renderGrid(); }
-else if (CATEGORIES[activeCatIndex].id === 'search') { searchInput.focus(); }
-} else { moveGrid('DOWN'); }
-ev.preventDefault(); break;
-case 13: // OK
-if (focusZone === 'TABS') {
-selectCategory(tabFocusIndex);
-} else if (slice[gridFocusIndex]) {
-playStation(slice[gridFocusIndex]);
-}
-ev.preventDefault(); break;
-case 48:  // Кнопка 0 на пульте — добавить/удалить из Избранного
-case 405: // Жёлтая кнопка на пульте ТВ
-if (focusZone === 'GRID' && slice[gridFocusIndex]) {
-toggleFavorite(slice[gridFocusIndex]);
-}
-ev.preventDefault(); break;
-case 427: // CH+ (следующая страница станций)
-case 33:  // PageUp
-if (pageOffset + PAGE_SIZE < currentList.length) {
-pageOffset += PAGE_SIZE; gridFocusIndex = 0; renderGrid();
-}
-ev.preventDefault(); break;
-case 428: // CH- (предыдущая страница станций)
-case 34:  // PageDown
-if (pageOffset > 0) {
-pageOffset -= PAGE_SIZE; gridFocusIndex = 0; renderGrid();
-}
-ev.preventDefault(); break;
-case 447: case 187:
-volume = Math.min(1, volume + 0.1); applyVolume(); ev.preventDefault(); break;
-case 448: case 189:
-volume = Math.max(0, volume - 0.1); applyVolume(); ev.preventDefault(); break;
-case 461: case 8: // Back
-if (!player.paused) player.pause();
-else if (typeof window.close === 'function') window.close();
-ev.preventDefault(); break;
-}
+    if (document.activeElement === searchInput) return;
+    var wasSS = screensaver.classList.contains('active');
+    resetIdleTimer();
+    if (wasSS) { ev.preventDefault(); return; }
+    var slice = currentList.slice(pageOffset, pageOffset + PAGE_SIZE);
+    
+    switch (ev.keyCode) {
+        case 37: // Left
+            if (focusZone === 'TABS') {
+                tabFocusIndex = (tabFocusIndex - 1 + CATEGORIES.length) % CATEGORIES.length;
+                renderTabs();
+            } else { moveGrid('LEFT'); }
+            ev.preventDefault(); break;
+        case 39: // Right
+            if (focusZone === 'TABS') {
+                tabFocusIndex = (tabFocusIndex + 1) % CATEGORIES.length;
+                renderTabs();
+            } else { moveGrid('RIGHT'); }
+            ev.preventDefault(); break;
+        case 38: // Up
+            if (focusZone === 'GRID') moveGrid('UP');
+            ev.preventDefault(); break;
+        case 40: // Down
+            if (focusZone === 'TABS') {
+                if (slice.length > 0) { focusZone = 'GRID'; gridFocusIndex = 0; renderTabs(); renderGrid(); }
+                else if (CATEGORIES[activeCatIndex].id === 'search') { searchInput.focus(); }
+            } else { moveGrid('DOWN'); }
+            ev.preventDefault(); break;
+        case 13: // OK
+            if (focusZone === 'TABS') {
+                selectCategory(tabFocusIndex);
+            } else if (slice[gridFocusIndex]) {
+                playStation(slice[gridFocusIndex]);
+            }
+            ev.preventDefault(); break;
+        case 48:  // Кнопка 0
+        case 405: // Жёлтая кнопка
+            if (focusZone === 'GRID' && slice[gridFocusIndex]) {
+                toggleFavorite(slice[gridFocusIndex]);
+            }
+            ev.preventDefault(); break;
+        case 427: // CH+
+        case 33:  // PageUp
+            if (pageOffset + PAGE_SIZE < currentList.length) {
+                pageOffset += PAGE_SIZE; gridFocusIndex = 0; renderGrid();
+            }
+            ev.preventDefault(); break;
+        case 428: // CH-
+        case 34:  // PageDown
+            if (pageOffset > 0) {
+                pageOffset -= PAGE_SIZE; gridFocusIndex = 0; renderGrid();
+            }
+            ev.preventDefault(); break;
+        case 447: case 187:
+            volume = Math.min(1, volume + 0.1); applyVolume(); ev.preventDefault(); break;
+        case 448: case 189:
+            volume = Math.max(0, volume - 0.1); applyVolume(); ev.preventDefault(); break;
+        case 461: case 8: // Back
+            if (!player.paused) player.pause();
+            else if (typeof window.close === 'function') window.close();
+            ev.preventDefault(); break;
+    }
 });
+
 // Запуск
 applyVolume();
 updateClock();
 setInterval(updateClock, 10000);
 resetIdleTimer();
+
 try {
-var lastSaved = JSON.parse(localStorage.getItem('allradio_last'));
-if (lastSaved && lastSaved.url_resolved) playStation(lastSaved);
+    var lastSaved = JSON.parse(safeGet('allradio_last') || 'null');
+    if (lastSaved && lastSaved.url_resolved) playStation(lastSaved);
 } catch (e) {}
-// Если есть избранные станции — открываем сразу их, иначе "Топ России"
+
 selectCategory(favorites.length > 0 ? 0 : 1);
