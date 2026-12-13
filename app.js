@@ -39,7 +39,7 @@ function fetchFromAPI(path) {
                 .then(resolve)
                 .catch(function() {
                     // 2. Если не вышло (CORS или сеть), пробуем через публичный прокси
-                    var proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(fullUrl);
+                    var proxyUrl = 'https://corsproxy.io/?' + encodeURIComponent(fullUrl);
                     fetchWithTimeout(proxyUrl)
                         .then(resolve)
                         .catch(function() {
