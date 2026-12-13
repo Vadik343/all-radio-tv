@@ -168,7 +168,6 @@ function selectCategory(index) {
 
     stationsContainer.innerHTML = '<div class="empty-msg">Загрузка радиостанций...</div>';
     fetchFromAPI(cat.query)
-        .then(function(res) { return res.json(); })
         .then(function(data) {
             var seen = {};
             currentList = data.filter(function(st) {
@@ -259,9 +258,9 @@ function playStation(st) {
         stationSubEl.textContent = 'Нажмите ОК на пульте для запуска звука';
     });
 
-    fetch(API_BASE.replace('/stations/', '/url/') + st.stationuuid).catch(function() {});
+    fetchFromAPI('../url/' + st.stationuuid).catch(function() {});    
     renderGrid();
-}
+    }
 
 player.addEventListener('playing', function() { statusEl.textContent = '▶'; clearTimeout(reconnectTimer); renderGrid(); });
 player.addEventListener('pause', function() { statusEl.textContent = '⏸'; renderGrid(); });
@@ -284,8 +283,8 @@ searchInput.addEventListener('keydown', function(ev) {
         searchInput.blur();
         focusZone = 'GRID';
         stationsContainer.innerHTML = '<div class="empty-msg">Поиск: ' + q + '...</div>';
-        fetchFromAPI('search?name=' + ...)
-            .then(function(res) { return res.json(); })
+        fetchFromAPI('search?name=' + encodeURIComponent(q))
+        .then(function(res) { return res.json(); })
             .then(function(data) {
                 currentList = data.filter(function(st) { return Boolean(st.url_resolved); });
                 pageOffset = 0;
