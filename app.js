@@ -1,5 +1,43 @@
-var API_DOMAIN = 'radio-browser.info';
-var API_BASE = 'https://de1.api.' + API_DOMAIN + '/json/stations/';
+// Список доступных API-серверов (основной и резервные)
+var API_SERVERS = [
+    'https://de1.api.radio-browser.info/json/stations/',
+    'https://nl1.api.radio-browser.info/json/stations/',
+    'https://at1.api.radio-browser.info/json/stations/',
+    'https://all.api.radio-browser.info/json/stations/'
+];
+
+// Функция для выполнения запроса с перебором серверов и таймаутом
+function fetchFromAPI(path) {
+    return new Promise(function(resolve, reject) {
+        var serverIndex = 0;
+        
+        function tryNextServer() {
+            if (serverIndex >= API_SERVERS.length) {
+                reject(new Error('Все серверы API недоступны'));
+                return;
+            }
+            
+            var baseUrl = API_SERVERS[serverIndex];
+            var controller = new AbortController();
+            // Таймаут 5 секунд на один сервер, чтобы не ждать вечно
+            var timeoutId = setTimeout(function() { controller.abort(); }, 5000);
+            
+            fetch(baseUrl + path, { signal: controller.signal })
+                .then(function(res) {
+                    clearTimeout(timeoutId);
+                    if (!res.ok) throw new Error('Ошибка сервера');
+                    return res.json();
+                })
+                .then(resolve)
+                .catch(function() {
+                    clearTimeout(timeoutId);
+                    serverIndex++;
+                    tryNextServer(); // Пробуем следующий сервер
+                });
+        }
+        tryNextServer();
+    });
+}
 
 var CATEGORIES = [
     { id: 'fav',     title: '⭐ Избранное' },
