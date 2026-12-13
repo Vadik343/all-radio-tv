@@ -32,16 +32,31 @@ function fetchFromAPI(path) {
             
             var fullUrl = API_SERVERS[serverIndex] + path;
             
-            // ИСПОЛЬЗУЕМ ВАШ СВОБОДНЫЙ CLOUDFLARE WORKER
-            var proxyUrl = 'https://radio-proxy.vadik343.workers.dev/?url=' + encodeURIComponent(fullUrl);
+            // Сначала пробуем ваш Cloudflare Worker, затем публичные прокси
+            var proxyUrls = [
+                'https://radio-proxy.vadik343.workers.dev/?url=' + encodeURIComponent(fullUrl),
+                'https://api.allorigins.win/raw?url=' + encodeURIComponent(fullUrl),
+                'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(fullUrl)
+            ];
             
-            fetchWithTimeout(proxyUrl)
-                .then(resolve)
-                .catch(function() {
-                    // Если ваш воркер не ответил (что маловероятно), пробуем следующий сервер API
+            var proxyIndex = 0;
+            
+            function tryNextProxy() {
+                if (proxyIndex >= proxyUrls.length) {
                     serverIndex++;
                     tryNextServer();
-                });
+                    return;
+                }
+                
+                fetchWithTimeout(proxyUrls[proxyIndex])
+                    .then(resolve)
+                    .catch(function() {
+                        proxyIndex++;
+                        tryNextProxy();
+                    });
+            }
+            
+            tryNextProxy();
         }
         tryNextServer();
     });
