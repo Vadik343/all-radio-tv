@@ -20,9 +20,6 @@ function fetchWithTimeout(url) {
             .catch(reject);
     });
 }
-
-// Основная функция с перебором серверов и обходом CORS
-// Основная функция с перебором серверов и обходом CORS
 function fetchFromAPI(path) {
     return new Promise(function(resolve, reject) {
         var serverIndex = 0;
@@ -35,29 +32,21 @@ function fetchFromAPI(path) {
             
             var fullUrl = API_SERVERS[serverIndex] + path;
             
-            // 1. Сначала пробуем напрямую
-            fetchWithTimeout(fullUrl)
+            // ИСПОЛЬЗУЕМ ВАШ СВОБОДНЫЙ CLOUDFLARE WORKER
+            var proxyUrl = 'https://radio-proxy.vadik343.workers.dev/?url=' + encodeURIComponent(fullUrl);
+            
+            fetchWithTimeout(proxyUrl)
                 .then(resolve)
                 .catch(function() {
-                    // 2. Резервный прокси №1: AllOrigins
-                    var proxy1 = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(fullUrl);
-                    fetchWithTimeout(proxy1)
-                        .then(resolve)
-                        .catch(function() {
-                            // 3. Резервный прокси №2: CodeTabs
-                            var proxy2 = 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(fullUrl);
-                            fetchWithTimeout(proxy2)
-                                .then(resolve)
-                                .catch(function() {
-                                    serverIndex++;
-                                    tryNextServer();
-                                });
-                        });
+                    // Если ваш воркер не ответил (что маловероятно), пробуем следующий сервер API
+                    serverIndex++;
+                    tryNextServer();
                 });
         }
         tryNextServer();
     });
 }
+
 var CATEGORIES = [
     { id: 'fav',     title: '⭐ Избранное' },
     { id: 'ru_top',  title: 'Топ России',   query: 'bycountrycodeexact/RU?order=clickcount&reverse=true&limit=60&hidebroken=true' },
