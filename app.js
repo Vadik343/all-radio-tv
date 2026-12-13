@@ -167,7 +167,7 @@ function selectCategory(index) {
     }
 
     stationsContainer.innerHTML = '<div class="empty-msg">Загрузка радиостанций...</div>';
-    fetch(API_BASE + cat.query)
+    fetchFromAPI(...)
         .then(function(res) { return res.json(); })
         .then(function(data) {
             var seen = {};
@@ -284,7 +284,7 @@ searchInput.addEventListener('keydown', function(ev) {
         searchInput.blur();
         focusZone = 'GRID';
         stationsContainer.innerHTML = '<div class="empty-msg">Поиск: ' + q + '...</div>';
-        fetch(API_BASE + 'search?name=' + encodeURIComponent(q) + '&order=clickcount&reverse=true&limit=45&hidebroken=true')
+        fetchFromAPI(...)
             .then(function(res) { return res.json(); })
             .then(function(data) {
                 currentList = data.filter(function(st) { return Boolean(st.url_resolved); });
